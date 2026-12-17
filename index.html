@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="感应圈计算">
+  <meta name="theme-color" content="#155ad9">
+  <link rel="apple-touch-icon" href="202612161808-icon-180.png">
+  <link rel="manifest" href="202612161808-manifest.webmanifest">
+  <title>感应圈圈数计算器</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --blue: #155ad9;
+      --ink: #142944;
+      --muted: #586f8a;
+      --line: #dce5f0;
+      --error: #bf2733;
+      --top: env(safe-area-inset-top, 0px);
+      --bottom: env(safe-area-inset-bottom, 0px);
+      --room: calc(100vh - var(--top) - var(--bottom));
+      --space: clamp(6px, (var(--room) - 550px) / 19, 16px);
+      --side: clamp(10px, 3.6vw, 20px);
+      --control: clamp(38px, (var(--room) + 340px) / 25, 46px);
+    }
+    @supports (height: 100svh) {
+      :root { --room: calc(100svh - var(--top) - var(--bottom)); }
+    }
+    * { box-sizing: border-box; min-width: 0; }
+    [hidden] { display: none !important; }
+    html {
+      overflow-x: hidden;
+      overscroll-behavior-x: none;
+      -webkit-text-size-adjust: 100%;
+    }
+    html, input, select, button, label, summary { touch-action: manipulation; }
+    body {
+      margin: 0;
+      padding: calc(var(--top) + var(--space)) max(12px, env(safe-area-inset-right))
+        calc(var(--bottom) + var(--space)) max(12px, env(safe-area-inset-left));
+      color: var(--ink);
+      background: #f1f5fa;
+      font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    h1, p, dl, dd { margin: 0; }
+    main {
+      display: grid;
+      gap: var(--space);
+      max-width: 540px;
+      margin-inline: auto;
+    }
+    @media (max-width: 859px) {
+      main {
+        min-height: min(830px, var(--room) - 2 * var(--space));
+        grid-template-rows: auto 1fr;
+      }
+      .parameters { align-content: space-around; }
+    }
+    .card {
+      border-radius: 18px;
+      background: white;
+      box-shadow: 0 3px 12px #183c700a, 0 0 0 1px #24467b0a;
+    }
+
+    /* 主要结果留在顶部，展开时让整个页面自然滚动。 */
+    .result { overflow: hidden; }
+    @media (min-height: 600px) and (max-width: 859px) {
+      .result:not(:has(details[open])) {
+        position: sticky;
+        top: var(--top);
+        z-index: 1;
+      }
+    }
+    .screen {
+      position: relative;
+      isolation: isolate;
+      padding: var(--space) calc(var(--side) + 4px);
+      background: linear-gradient(115deg, #1046b6, var(--blue) 60%, #2074ed);
+      color: white;
+    }
+    .screen::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      background-image: linear-gradient(#afdfff26 1px, transparent 1px),
+                        linear-gradient(90deg, #afdfff26 1px, transparent 1px);
+      background-size: 18px 18px;
+      mask-image: linear-gradient(70deg, transparent 48%, black);
+    }
+    .coil {
+      position: absolute;
+      z-index: -1;
+      width: 45%;
+      max-width: calc(100% - 228px);
+      right: 1%;
+      top: 6%;
+      height: 48%;
+    }
+    h1 { font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: .035em; }
+    .reading { display: flex; align-items: center; gap: 12px; margin-top: 3px; }
+    .total { display: flex; align-items: baseline; font-size: 19px; font-weight: 600; }
+    .total strong { font-size: 54px; line-height: 1.05; letter-spacing: -.035em; margin-right: 5px; }
+    .raw { color: #deedff; margin-top: 3px; font-size: 12px; }
+    dl { display: grid; }
+    dt { font-size: 13px; line-height: 18px; color: var(--muted); }
+    dd { margin-top: 2px; font-size: 17px; font-weight: 600; line-height: 22px; overflow-wrap: anywhere; }
+    .totals {
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid #ffffff40;
+      margin-top: calc(var(--space) * .7);
+      padding-top: calc(var(--space) * .7);
+    }
+    .totals > div + div { border-left: 1px solid #ffffff40; padding-left: 12%; }
+    .totals dt { color: #e2efff; }
+    .totals dd { font-size: 20px; line-height: 24px; }
+    .specs {
+      grid-template-columns: 1fr 1.45fr .9fr;
+      text-align: center;
+      padding: var(--space) 5px;
+    }
+    .specs > div + div { border-left: 1px solid var(--line); }
+    .result:has(#readout[hidden]) :is(dd, strong) > span { display: none; }
+    .result:has(#readout[hidden]) :is(dd, strong)::before { content: "—"; }
+    .warning { background: #fff0bd; color: #805100; }
+    #actualGap.warning { padding: 1px 4px; border-radius: 4px; }
+    #warnings {
+      padding: 5px 4px;
+      text-align: center;
+      white-space: nowrap;
+      line-height: 18px;
+      font-size: clamp(11px, 3.28vw, 14px);
+      font-weight: 550;
+    }
+    #message, summary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-top: 1px solid var(--line);
+      min-height: max(34px, var(--control) - 4px);
+      padding: 4px var(--side);
+      font-size: 13px;
+      text-align: center;
+    }
+    #message { color: var(--muted); }
+    #message.error { color: var(--error); }
+    summary {
+      gap: 9px;
+      list-style: none;
+      cursor: pointer;
+      color: var(--blue);
+      font-weight: 550;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after, .select::after {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border: solid currentColor;
+      border-width: 0 1.6px 1.6px 0;
+      transform: translateY(-2px) rotate(45deg);
+    }
+    details[open] summary::after { transform: translateY(2px) rotate(225deg); }
+    .breakdown { padding: 0 var(--side) var(--side); }
+    .breakdown > div {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 15px;
+      padding-block: 8px;
+      border-top: 1px solid #eaf0f6;
+    }
+    .breakdown dd { text-align: right; margin: 0; font-size: 15px; }
+    .breakdown dt { flex: none; }
+    .used, .used dt { color: var(--blue); }
+    .badge {
+      display: inline-block;
+      padding: 1px 5px;
+      margin-left: 6px;
+      border-radius: 4px;
+      background: #e2eeff;
+      color: #104fc8;
+      font-size: 12px;
+      vertical-align: 1px;
+    }
+    .breakdown .formula { display: block; padding-bottom: 0; }
+    .formula dd { text-align: left; margin-top: 4px; font-weight: 500; }
+
+    /* 五行参数，控件的字号始终至少为 16px。 */
+    .parameters, .choices {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 12px;
+    }
+    .parameters { row-gap: var(--space); padding: var(--space) var(--side); }
+    .method { grid-column: 1 / -1; }
+    .caption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 2px;
+      margin-bottom: 4px;
+      font-weight: 550;
+      font-size: 14px;
+      line-height: 19px;
+    }
+    .hint { color: var(--muted); font-size: 12px; font-weight: 400; }
+    input, select, button { font: inherit; color: inherit; }
+    button, select, .choice { cursor: pointer; }
+    button {
+      border: 0;
+      padding: 0;
+      font-size: 12px;
+      line-height: inherit;
+      font-weight: 500;
+      background: transparent;
+      color: var(--blue);
+    }
+    .select, .number { position: relative; }
+    select, input, .choice { font-size: 16px; }
+    select, input[type="number"], .choice {
+      display: block;
+      width: 100%;
+      height: var(--control);
+      background: #f7f9fc;
+      border: 1px solid #ccd9ea;
+      border-radius: 9px;
+      padding: 0 10px;
+      appearance: none;
+      -webkit-appearance: none;
+    }
+    select { padding-right: 25px; }
+    .select::after {
+      position: absolute;
+      pointer-events: none;
+      color: var(--muted);
+      right: 12px;
+      top: calc(50% - 3px);
+    }
+    input::placeholder, select:required:invalid { color: #7588a0; opacity: 1; }
+    option { color: var(--ink); }
+    select:disabled { color: #7588a0; opacity: 1; cursor: default; }
+    input[type="number"] { appearance: textfield; padding-right: 42px; }
+    input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+    .number::after {
+      content: "mm";
+      position: absolute;
+      right: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      font-size: 13px;
+      pointer-events: none;
+    }
+    .choice {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      gap: 8px;
+      padding: 0;
+      background: white;
+    }
+    input[type="radio"] {
+      margin: 0;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--blue);
+    }
+    .choice:has(:checked) {
+      color: #104fc8;
+      background: #edf4ff;
+      border-color: var(--blue);
+      font-weight: 550;
+    }
+    #copper { gap: 4px; }
+    #copper .choice { gap: 2px; }
+    #copper input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      opacity: 0;
+    }
+    #copper .choice:has(:checked) { background: var(--blue); color: #fff; }
+    #copper .badge { margin: 0; font-size: 10px; padding: 1px; }
+    #copper .choice:has(:checked) .badge { background: #ffffff2e; color: white; }
+    input[type="number"]:focus, select:focus, .choice:has(:focus-visible) {
+      outline: none;
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px #155ad91a;
+    }
+    input[aria-invalid="true"] { border-color: var(--error); }
+
+    @media (max-height: 700px) {
+      .total strong { font-size: 46px; }
+      h1 { font-size: 16px; line-height: 22px; }
+      .caption { margin-bottom: 3px; }
+      .totals dd { font-size: 18px; line-height: 22px; }
+    }
+    @media (max-width: 389px) {
+      body { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
+      :root { --side: 10px; }
+      .parameters, .choices { column-gap: 8px; }
+      .caption { font-size: 13px; }
+      .coil { width: 42%; }
+    }
+    @media (max-width: 359px) {
+      .specs dt, .totals dt, .hint, button { font-size: 11px; }
+      .raw { font-size: 11px; }
+      .reading { gap: 6px; }
+      .coil { width: 38%; }
+      select { padding-left: 6px; padding-right: 19px; }
+      .select::after { right: 8px; }
+      #copper .badge { position: absolute; top: -8px; right: 0; }
+      #copper .choice:has(:checked) .badge { background: #104fc8; }
+    }
+    @media (min-width: 860px) {
+      body { padding-block: max(32px, var(--top)) max(32px, var(--bottom)); }
+      main {
+        max-width: 1000px;
+        grid-template-columns: 1fr 1.08fr;
+        align-items: start;
+        gap: 22px;
+        margin-top: max(0px, (var(--room) - 570px) / 3);
+      }
+      :root { --space: 16px; --side: 22px; --control: 46px; }
+      .parameters { padding-block: 22px; column-gap: 18px; }
+      .screen { padding: 25px; }
+      .coil { max-width: calc(100% - 258px); }
+      h1 { font-size: 20px; line-height: 28px; }
+      .reading { margin-top: 20px; }
+      .total strong { font-size: 68px; }
+      .totals { margin-top: 24px; padding-top: 20px; }
+      .totals dd { margin-top: 6px; font-size: 24px; line-height: 30px; }
+      .specs { padding-block: 25px; }
+      .specs dd { font-size: 19px; margin-top: 7px; }
+      #message, summary { min-height: 50px; font-size: 14px; }
+      #copper .badge { font-size: 11px; padding: 1px 3px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="card result" aria-label="计算结果" aria-live="polite" aria-atomic="true">
+      <div class="screen">
+        <h1>感应圈圈数计算器</h1>
+        <!-- 保留原页面内嵌的装饰图 -->
+        <svg class="coil" viewBox="0 0 460 170" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="tube" x2="0" y2="1">
+              <stop stop-color="#cef4ff" stop-opacity=".7"/>
+              <stop offset=".1" stop-color="#639eee" stop-opacity=".36"/>
+              <stop offset=".25" stop-color="#a2dfff" stop-opacity=".6"/>
+              <stop offset=".44" stop-color="#438df8" stop-opacity=".4"/>
+              <stop offset=".77" stop-color="#124398" stop-opacity=".7"/>
+              <stop offset=".94" stop-color="#509ff7" stop-opacity=".55"/>
+              <stop offset="1" stop-color="#a7ddff" stop-opacity=".7"/>
+            </linearGradient>
+            <linearGradient id="metal" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-46" y2="46">
+              <stop stop-color="#76b1f4"/>
+              <stop offset=".09" stop-color="#d6f5ff"/>
+              <stop offset=".21" stop-color="#fff"/>
+              <stop offset=".46" stop-color="#9ed7ff"/>
+              <stop offset=".74" stop-color="#5998ef"/>
+              <stop offset=".94" stop-color="#93ccff"/>
+              <stop offset="1" stop-color="#e3f8ff"/>
+            </linearGradient>
+            <path id="front" d="M0 -46C-10 -46 -17 -25 -14.5 0S5 46 15 46"/>
+            <path id="back" d="M15 46C25 46 42 25 44.5 0S40 -46 30 -46"/>
+            <g id="loops">
+              <use href="#front"/><use href="#front" x="30"/>
+              <use href="#front" x="60"/><use href="#front" x="90"/>
+              <use href="#front" x="120"/><use href="#front" x="150"/>
+              <use href="#front" x="180"/><use href="#front" x="210"/>
+            </g>
+            <g id="rear">
+              <use href="#back"/><use href="#back" x="30"/>
+              <use href="#back" x="60"/><use href="#back" x="90"/>
+              <use href="#back" x="120"/><use href="#back" x="150"/>
+              <use href="#back" x="180"/>
+            </g>
+          </defs>
+          <g transform="translate(57 102) rotate(-6)">
+            <g stroke="#b2e6ff" stroke-width=".8" opacity=".65">
+              <path d="M-47 0H393M0 -64V66M345 -62V64" stroke-dasharray="12 4 2 4"/>
+              <path d="M-30 -38H369M-30 38H369M-22 -49V49M-26 -34L-18 -42M-26 42L-18 34"/>
+              <circle r="3"/><circle cx="345" r="3"/>
+            </g>
+            <g transform="translate(62)" stroke-linecap="round">
+              <use href="#rear" stroke="#0840a0" stroke-width="14"/>
+              <use href="#rear" stroke="#79beff" stroke-width="11"/>
+            </g>
+            <ellipse cx="345" rx="17" ry="38" stroke="#b7ebff" fill="#4486de" fill-opacity=".38"/>
+            <path d="M0 -38H345a17 38 0 0 1 0 76H0Z" fill="url(#tube)" stroke="#b7e8ff"/>
+            <path d="M0 -32H345M0 -23H345M0 32H345" stroke="#dbf8ff" stroke-opacity=".66"/>
+            <ellipse rx="17" ry="38" fill="#82c2ff" stroke="#d9f5ff" stroke-width="1.5"/>
+            <ellipse rx="13.5" ry="32" fill="#0b459f" stroke="#dcf7ff" stroke-width="1.4"/>
+            <path d="M0 -32A13.5 32 0 0 1 0 32" fill="#1d69c6"/>
+            <g transform="translate(62)" stroke-linecap="round">
+              <use href="#loops" stroke="#083b9a" stroke-opacity=".55" stroke-width="15" x="-2" y="1"/>
+              <use href="#loops" stroke="#c3ebff" stroke-width="12"/>
+              <use href="#loops" stroke="url(#metal)" stroke-width="10.5"/>
+              <use href="#loops" stroke="#fff" stroke-width="1.3" stroke-opacity=".75" x="-3"/>
+            </g>
+          </g>
+        </svg>
+        <div class="reading">
+          <p class="total"><strong><span id="turns"></span></strong>圈</p>
+          <div>
+            <p>单个线圈</p>
+            <p class="raw" id="readout" hidden>未取整 ≈ <span id="raw"></span> 圈</p>
+          </div>
+        </div>
+        <dl class="totals">
+          <div><dt>两个线圈合计圈数</dt><dd><span id="totalTurns"></span></dd></div>
+          <div><dt>两个线圈总长度</dt><dd><span id="totalLength"></span></dd></div>
+        </dl>
+      </div>
+      <dl class="specs">
+        <div><dt>推荐铜管粗细</dt><dd><span id="recommended"></span></dd></div>
+        <div><dt>玻璃管外径 / 内径</dt><dd><span id="glassSize"></span></dd></div>
+        <div><dt>实际间隙</dt><dd><span id="actualGap"></span></dd></div>
+      </dl>
+      <div id="warnings" class="warning" hidden></div>
+      <p id="message"></p>
+      <details id="details" hidden>
+        <summary>详细数据</summary>
+        <dl class="breakdown">
+          <div id="edgeResult">
+            <dt>绕圈直径（贴边）</dt>
+            <dd><span id="edgeSize"></span><span class="badge">采用</span></dd>
+          </div>
+          <div id="centerResult">
+            <dt>绕圈直径（中心线）</dt>
+            <dd><span id="centerSize"></span><span class="badge">采用</span></dd>
+          </div>
+          <div><dt>一圈长度</dt><dd id="circumference"></dd></div>
+          <div><dt>铜管有效长度</dt><dd id="effective"></dd></div>
+          <div><dt>单个线圈长度</dt><dd id="coilLength"></dd></div>
+          <div class="formula"><dt>计算式</dt><dd id="formula"></dd></div>
+        </dl>
+      </details>
+    </section>
+
+    <section class="card parameters" aria-label="计算参数">
+      <div>
+        <label class="caption" for="process">加工方式</label>
+        <div class="select"><select id="process"><option>锻造</option></select></div>
+      </div>
+      <div>
+        <label class="caption" for="machine">机型</label>
+        <div class="select">
+          <select id="machine" required><option value="" disabled selected>请选择机型</option></select>
+        </div>
+      </div>
+      <div>
+        <label class="caption" for="diameter">来料直径 D</label>
+        <div class="number"><input id="diameter" type="number" inputmode="decimal" step="any" placeholder="例如 25" required></div>
+      </div>
+      <div>
+        <label class="caption" for="length">来料长度 L</label>
+        <div class="number"><input id="length" type="number" inputmode="decimal" step="any" placeholder="例如 40" required></div>
+      </div>
+      <div>
+        <div class="caption">
+          <label for="gap">玻璃管间隙</label>
+          <span class="hint" id="gapRange"></span>
+        </div>
+        <div class="number"><input id="gap" type="number" inputmode="decimal" step="any" required aria-describedby="gapRange"></div>
+      </div>
+      <div>
+        <label class="caption" for="spacing">圈间距 P</label>
+        <div class="number"><input id="spacing" type="number" inputmode="decimal" step="any"></div>
+      </div>
+      <div>
+        <div class="caption">
+          <label for="glass">玻璃管外径</label>
+          <button type="button" id="resetGlass" aria-label="恢复玻璃管推荐" hidden>恢复推荐</button>
+        </div>
+        <div class="select"><select id="glass" disabled></select></div>
+      </div>
+      <div>
+        <div class="caption">
+          <span id="copperLabel">铜管粗细</span>
+          <button type="button" id="resetCopper" aria-label="恢复铜管推荐" hidden>恢复推荐</button>
+        </div>
+        <div class="choices" id="copper" role="radiogroup" aria-labelledby="copperLabel"></div>
+      </div>
+      <div class="method">
+        <div class="caption" id="methodLabel">绕圈直径算法</div>
+        <div class="choices" role="radiogroup" aria-labelledby="methodLabel">
+          <label class="choice">
+            <input type="radio" name="method" value="edge" checked>
+            <span>贴边</span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="method" value="center">
+            <span>铜管中心线</span>
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    'use strict';
+
+    // 基础数据集中在这里，所有长度单位均为 mm。
+    const CONFIG = {
+      // 玻璃管型号按外径从小到大排列。内径 = 外径 - 2 × 壁厚。
+      glassDiameters: [28, 32, 35, 38, 40, 42, 45, 48, 50, 52, 55, 60, 65, 70, 75, 80, 85],
+      wallThickness: 4,
+      gap: { min: 5, max: 8, default: 5 },
+      defaultSpacing: 10,
+      // 实际间隙超过此值时标黄提醒，不阻止计算。
+      actualGapLimit: 8,
+      // 小机型对应的玻璃管外径暂定上限，超过时仅提醒。其余机型不限。
+      glassLimits: { 65: 50, 85: 65 },
+      // 玻璃管外径不超过分界值时推荐细铜管，超过时推荐粗铜管。
+      copperThreshold: 50,
+      copperSizes: [8, 10],
+      // 机型 → 铜管粗细 → 铜管有效长度，直接查表，不扣减引出线。
+      effectiveLengths: {
+        65:  { 8: 2500, 10: 2500 },
+        85:  { 8: 2500, 10: 2500 },
+        120: { 8: 3500, 10: 3800 },
+        160: { 8: 3500, 10: 3800 }
+      },
+      pi: 3.14
+    };
+
+    const byId = id => document.getElementById(id);
+    const diameter = byId('diameter');
+    const materialLength = byId('length');
+    const machine = byId('machine');
+    const gap = byId('gap');
+    const spacing = byId('spacing');
+    const glass = byId('glass');
+    const resetGlass = byId('resetGlass');
+    const resetCopper = byId('resetCopper');
+    let manualGlass = null;
+    let manualCopper = null;
+
+    gap.min = CONFIG.gap.min;
+    gap.max = CONFIG.gap.max;
+    gap.value = CONFIG.gap.default;
+    spacing.value = CONFIG.defaultSpacing;
+    byId('gapRange').textContent = `${gap.min}–${gap.max} mm`;
+    for (const model of Object.keys(CONFIG.effectiveLengths)) {
+      machine.add(new Option(model, model));
+    }
+    const copperChoices = CONFIG.copperSizes.map(size => {
+      const label = document.createElement('label');
+      label.className = 'choice';
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'copper';
+      radio.value = size;
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = '推荐';
+      label.append(radio, `${size} mm`, badge);
+      byId('copper').append(label);
+      return { size, radio, badge };
+    });
+
+    function innerDiameter(outer) {
+      return outer - 2 * CONFIG.wallThickness;
+    }
+
+    // 手动列表以最小间隙筛选，自动推荐以当前间隙选取最小合格型号。
+    function glassOptions(D, clearance) {
+      const options = CONFIG.glassDiameters.filter(G => innerDiameter(G) >= D + CONFIG.gap.min);
+      const recommended = options.find(G => innerDiameter(G) >= D + clearance);
+      return { options, recommended };
+    }
+
+    function recommendCopper(G) {
+      return CONFIG.copperSizes[G <= CONFIG.copperThreshold ? 0 : 1];
+    }
+
+    // 来料长度只作为必填记录，不参与运算。先用原值向上取整，显示时再格式化。
+    function calculate(model, d, W, P) {
+      const S = CONFIG.effectiveLengths[model][d];
+      const C = CONFIG.pi * W;
+      const raw = S / C;
+      const turns = Math.ceil(raw);
+      const coilLength = turns * (d + P);
+      return { S, C, raw, turns, coilLength };
+    }
+
+    function showMessage(text, isError = false) {
+      const message = byId('message');
+      message.hidden = false;
+      message.textContent = text;
+      message.classList.toggle('error', isError);
+      byId('warnings').hidden = true;
+      byId('readout').hidden = true;
+      byId('details').hidden = true;
+    }
+
+    function formatMm(value) {
+      return `${Number(value.toPrecision(15))} mm`;
+    }
+
+    function showWarnings(actualGap, model, G) {
+      const warnings = [];
+      const largeGap = actualGap > CONFIG.actualGapLimit;
+      byId('actualGap').classList.toggle('warning', largeGap);
+      if (largeGap) {
+        warnings.push(`间隙 > ${CONFIG.actualGapLimit} mm`);
+      }
+      const limit = CONFIG.glassLimits[model];
+      if (limit !== undefined && G > limit) {
+        warnings.push(`${model} 机型配 ${G} mm 管偏大`);
+      }
+      const check = warnings.length === 2 ? '' : largeGap ? '玻璃管' : '来料尺寸';
+      byId('warnings').textContent = warnings.length ? `${warnings.join('，')}，请核对${check}` : '';
+      byId('warnings').hidden = warnings.length === 0;
+    }
+
+    function showResult(D, G, d, recommended, widths) {
+      const method = document.querySelector('input[name="method"]:checked').value;
+      const W = widths[method];
+      const { S, C, raw, turns, coilLength } = calculate(machine.value, d, W, spacing.valueAsNumber);
+      const actualGap = innerDiameter(G) - D;
+      showWarnings(actualGap, machine.value, G);
+      byId('turns').textContent = turns;
+      byId('raw').textContent = raw.toFixed(2);
+      byId('recommended').textContent = `${recommended} mm`;
+      byId('glassSize').textContent = `${G} / ${innerDiameter(G)} mm`;
+      for (const key of ['edge', 'center']) {
+        const cell = byId(key + 'Result');
+        byId(key + 'Size').textContent = `${widths[key]} mm`;
+        cell.classList.toggle('used', key === method);
+        cell.querySelector('.badge').hidden = key !== method;
+      }
+      byId('circumference').textContent = `${C.toFixed(2)} mm`;
+      byId('effective').textContent = `${S} mm`;
+      byId('actualGap').textContent = formatMm(actualGap);
+      byId('totalTurns').textContent = `${2 * turns} 圈`;
+      byId('coilLength').textContent = Number.isFinite(coilLength) ? `约 ${formatMm(coilLength)}` : '—';
+      byId('totalLength').textContent = Number.isFinite(coilLength) ? `约 ${formatMm(2 * coilLength)}` : '—';
+      byId('formula').textContent =
+        `${S} ÷ (${CONFIG.pi} × ${W}) = ${S} ÷ ${C.toFixed(2)} ≈ ${raw.toFixed(2)}，向上取整为 ${turns} 圈`;
+      byId('message').hidden = true;
+      byId('readout').hidden = false;
+      byId('details').hidden = false;
+    }
+
+    // 初始留空只显示引导。已编辑的必填项被清空时，提示输入错误。
+    const edited = new Set();
+    function invalidDimension(field) {
+      if (field.validity.badInput) return true;
+      if (field.value === '') return edited.has(field);
+      return !(field.valueAsNumber > 0);
+    }
+
+    function update() {
+      const D = diameter.valueAsNumber;
+      const clearance = gap.valueAsNumber;
+      const invalidD = invalidDimension(diameter);
+      const invalidL = invalidDimension(materialLength);
+      const invalidGap = !gap.validity.valid;
+      const ready = D > 0 && !invalidGap;
+      const { options, recommended } = ready ? glassOptions(D, clearance) : { options: [] };
+      const outOfRange = ready && recommended === undefined;
+
+      diameter.setAttribute('aria-invalid', invalidD || outOfRange);
+      materialLength.setAttribute('aria-invalid', invalidL);
+      gap.setAttribute('aria-invalid', invalidGap);
+
+      // 仅在原型号仍符合手选条件时沿用手动选择。
+      if (ready && !options.includes(manualGlass)) manualGlass = null;
+      const G = recommended === undefined ? undefined : manualGlass ?? recommended;
+      glass.disabled = G === undefined;
+      if (glass.disabled) {
+        const hint = outOfRange ? '超出型号范围' : invalidGap ? '请填写有效间隙' : '先填来料直径';
+        glass.replaceChildren(new Option(hint, ''));
+      } else {
+        glass.replaceChildren(...options.map(size => {
+          const mark = size === recommended ? '（推荐）' : '';
+          return new Option(`${size} mm${mark}`, size);
+        }));
+        glass.value = G;
+      }
+      resetGlass.hidden = manualGlass === null;
+
+      const suggested = G === undefined ? undefined : recommendCopper(G);
+      const d = manualCopper ?? suggested;
+      for (const { size, radio, badge } of copperChoices) {
+        radio.checked = size === d;
+        badge.hidden = size !== suggested;
+      }
+      resetCopper.hidden = manualCopper === null;
+      const widths = { edge: G, center: G === undefined ? undefined : G + d };
+
+      if (invalidD) return showMessage('请输入大于 0 的来料直径。', true);
+      if (invalidL) return showMessage('请输入大于 0 的来料长度。', true);
+      if (invalidGap) return showMessage(`玻璃管间隙请输入 ${gap.min} 到 ${gap.max} mm 之间的数值。`, true);
+      if (outOfRange) return showMessage('超出玻璃管型号范围，请检查来料直径和玻璃管间隙。', true);
+      if (!diameter.value || !materialLength.value) {
+        const missing = !diameter.value && !materialLength.value ? '尺寸' : !diameter.value ? '直径' : '长度';
+        return showMessage(`请填写来料${missing}${machine.value ? '' : '并选择机型'}。`);
+      }
+      if (!machine.value) return showMessage('请选择机型。');
+      showResult(D, G, d, suggested, widths);
+    }
+
+    function handleInput(event) {
+      const field = event.target;
+      if (field === diameter || field === materialLength) edited.add(field);
+      if (field === glass) manualGlass = Number(glass.value);
+      if (field.name === 'copper') manualCopper = Number(field.value);
+      update();
+    }
+    const main = document.querySelector('main');
+    main.addEventListener('input', handleInput);
+    resetGlass.addEventListener('click', () => {
+      manualGlass = null;
+      update();
+    });
+    resetCopper.addEventListener('click', () => {
+      manualCopper = null;
+      update();
+    });
+    update();
+  </script>
+</body>
+</html>
